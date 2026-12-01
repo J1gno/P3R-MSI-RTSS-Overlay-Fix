@@ -32,14 +32,21 @@ public sealed class Mod : IMod
             logger.PrintMessage("[p3rpc.rtssfix] Warning: RTSSHooks64.dll was already loaded before this mod initialized; move this mod higher in Reloaded-II load order.", Color.Yellow);
         }
 
-        _fix = new RtssOverlayFix(hooks);
-        logger.PrintMessage($"[p3rpc.rtssfix] Active on {_fix.TargetModule}!GetModuleHandleA (0x{_fix.TargetAddress:X}).", Color.LightGreen);
+        try
+        {
+            _fix = new RtssOverlayFix(hooks);
+            logger.PrintMessage($"[p3rpc.rtssfix] Active on {_fix.TargetModule}!GetModuleHandleA (0x{_fix.TargetAddress:X}).", Color.LightGreen);
+        }
+        catch (Exception ex)
+        {
+            logger.PrintMessage($"[p3rpc.rtssfix] Failed to install hook: {ex.Message}", Color.Red);
+        }
     }
 
     public void Start(IModLoaderV1 loaderApi) => StartEx(loaderApi, null!);
-    public void Suspend() => _fix?.Disable();
-    public void Resume() => _fix?.Enable();
+    public void Suspend() { }
+    public void Resume() { }
     public void Unload() => _fix?.Dispose();
     public bool CanUnload() => false;
-    public bool CanSuspend() => true;
+    public bool CanSuspend() => false;
 }
