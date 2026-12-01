@@ -65,10 +65,29 @@ Parallel.For(0, 2000, i =>
         Assert(GetModuleHandleA("kernel32.dll") != 0, "Concurrent unmasked call failed.");
 });
 
-// 6. Verify Disable/Enable restores and re-applies cleanly.
+// 6. Verify Disable/Enable restores and re-applies cleanly, and Dispose blocks re-enable.
 fix.Disable();
 Assert(GetModuleHandleA("PresentationFramework.dll") == pfBeforeA, "Disable() did not restore original behavior.");
 fix.Enable();
 Assert(GetModuleHandleA("PresentationFramework.dll") == 0, "Enable() did not re-enable masking.");
+
+fix.Dispose();
+Assert(GetModuleHandleA("PresentationFramework.dll") == pfBeforeA, "Dispose() did not disable hook.");
+fix.Disable(); // safe no-op after Dispose
+bool threwOnEnable = false;
+try
+{
+    fix.Enable();
+}
+catch (ObjectDisposedException)
+{
+    threwOnEnable = true;
+}
+Assert(threwOnEnable, "Enable() after Dispose() must throw ObjectDisposedException.");
+
+// 7. Verify Mod lifecycle safety flags.
+var mod = new Mod();
+Assert(!mod.CanSuspend(), "Mod.CanSuspend() must return false to prevent live unpatching races.");
+Assert(!mod.CanUnload(), "Mod.CanUnload() must return false.");
 
 Console.WriteLine("ALL SELF-TESTS PASSED.");

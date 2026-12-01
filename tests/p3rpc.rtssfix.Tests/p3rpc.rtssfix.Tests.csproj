@@ -14,6 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\p3rpc.rtssfix.csproj" />
     <PackageReference Include="Reloaded.Hooks" Version="4.3.0" />
+    <PackageReference Include="Reloaded.Mod.Interfaces" Version="2.4.0" />
   </ItemGroup>
 
 </Project>
