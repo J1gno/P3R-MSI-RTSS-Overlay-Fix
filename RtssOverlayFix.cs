@@ -35,7 +35,9 @@ public sealed class RtssOverlayFix : IDisposable
 
         (TargetModule, TargetAddress) = ResolveGetModuleHandleA();
         if (TargetAddress == 0)
-            throw new InvalidOperationException("Failed to resolve GetModuleHandleA in kernelbase.dll or kernel32.dll.");
+            throw new InvalidOperationException("Failed to resolve kernelbase.dll!GetModuleHandleA.");
+
+        ValidatePrologueIsNotRipThunk(TargetAddress);
 
         var (buffer, dummyAddr, tableAddr) = AllocateNativeStrings();
         _nativeStrings = buffer;
@@ -44,19 +46,29 @@ public sealed class RtssOverlayFix : IDisposable
         {
             // Pure-native x64 filter executed before GetModuleHandleA's prologue.
             // Uses only Windows x64 ABI volatile registers (rax, rdx, r8, r9, r10).
-            string[] asm =
-            [
+            var asm = new List<string>
+            {
                 "use64",
                 "test rcx, rcx",
                 "jz done",
-                // Fast-path: reject unless first char is 'p'/'P' or 'm'/'M'.
+                // Fast-path: reject unless first ASCII char matches any configured trigger prefix.
                 "mov al, byte [rcx]",
                 "or al, 0x20",
-                "cmp al, 0x70",
-                "je scan_start",
-                "cmp al, 0x6D",
-                "jne done",
+            };
 
+            byte[] fastPathPrefixes = IgnoredTriggerModules
+                .Select(m => (byte)char.ToLowerInvariant(m[0]))
+                .Distinct()
+                .ToArray();
+
+            for (int i = 0; i < fastPathPrefixes.Length; i++)
+            {
+                asm.Add($"cmp al, 0x{fastPathPrefixes[i]:X2}");
+                asm.Add(i < fastPathPrefixes.Length - 1 ? "je scan_start" : "jne done");
+            }
+
+            asm.AddRange(
+            [
                 "scan_start:",
                 $"mov r8, 0x{tableAddr:X}",
 
@@ -99,9 +111,9 @@ public sealed class RtssOverlayFix : IDisposable
                 $"mov rcx, 0x{dummyAddr:X}",
 
                 "done:",
-            ];
+            ]);
 
-            _hook = hooks.CreateAsmHook(asm, (long)TargetAddress, AsmHookBehaviour.ExecuteFirst).Activate();
+            _hook = hooks.CreateAsmHook(asm.ToArray(), (long)TargetAddress, AsmHookBehaviour.ExecuteFirst).Activate();
         }
         catch
         {
@@ -111,8 +123,17 @@ public sealed class RtssOverlayFix : IDisposable
         }
     }
 
-    public void Enable() => _hook.Enable();
-    public void Disable() => _hook.Disable();
+    public void Enable()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _hook.Enable();
+    }
+
+    public void Disable()
+    {
+        if (_disposed) return;
+        _hook.Disable();
+    }
 
     public static bool IsRtssAlreadyLoaded() => GetModuleHandleW("RTSSHooks64.dll") != 0;
 
@@ -126,7 +147,8 @@ public sealed class RtssOverlayFix : IDisposable
 
     private static (string Module, nint Address) ResolveGetModuleHandleA()
     {
-        // Hook kernelbase.dll directly: kernel32!GetModuleHandleA is a 7-byte JMP thunk into kernelbase.
+        // Hook kernelbase.dll directly: kernel32!GetModuleHandleA is a 7-byte RIP-relative JMP thunk
+        // into kernelbase that cannot be safely copied verbatim by CreateAsmHook.
         nint kernelBase = GetModuleHandleW("kernelbase.dll");
         if (kernelBase != 0)
         {
@@ -134,14 +156,17 @@ public sealed class RtssOverlayFix : IDisposable
             if (addr != 0) return ("kernelbase.dll", addr);
         }
 
-        nint kernel32 = GetModuleHandleW("kernel32.dll");
-        if (kernel32 != 0)
-        {
-            nint addr = GetProcAddress(kernel32, "GetModuleHandleA");
-            if (addr != 0) return ("kernel32.dll", addr);
-        }
-
         return (string.Empty, 0);
+    }
+
+    private static void ValidatePrologueIsNotRipThunk(nint address)
+    {
+        byte b0 = Marshal.ReadByte(address, 0);
+        byte b1 = Marshal.ReadByte(address, 1);
+        byte b2 = Marshal.ReadByte(address, 2);
+
+        if ((b0 == 0xFF && b1 == 0x25) || (b0 == 0x48 && b1 == 0xFF && b2 == 0x25))
+            throw new InvalidOperationException($"Refusing to hook RIP-relative jump thunk at 0x{address:X}.");
     }
 
     private static (IntPtr Buffer, ulong DummyAddr, ulong TableAddr) AllocateNativeStrings()
