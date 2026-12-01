@@ -1,8 +1,8 @@
 {
   "ModId": "p3rpc.rtssfix",
   "ModName": "P3R RTSS Overlay Fix",
-  "ModAuthor": "Custom",
-  "ModVersion": "1.0.0",
+  "ModAuthor": "J1gno",
+  "ModVersion": "1.0.1",
   "ModDescription": "Allows MSI Afterburner / RTSS overlay to render when launching Persona 3 Reload through Reloaded-II by hiding WPF/WinUI ignore-trigger modules from GetModuleHandleA.",
   "ModDll": "p3rpc.rtssfix.dll",
   "ModIcon": "",
@@ -10,15 +10,31 @@
   "ModR2RManagedDll64": "",
   "ModNativeDll32": "",
   "ModNativeDll64": "",
-  "Tags": [],
+  "Tags": [
+    "Utility",
+    "Overlay"
+  ],
   "CanUnload": false,
   "HasExports": false,
   "IsLibrary": false,
   "IsUniversalMod": false,
+  "ReleaseMetadataFileName": "p3rpc.rtssfix.ReleaseMetadata.json",
+  "IgnoreRegexes": [
+    ".*\\.json"
+  ],
+  "IncludeRegexes": [
+    "\\.deps\\.json",
+    "\\.runtimeconfig\\.json",
+    "ModConfig\\.json"
+  ],
   "ModDependencies": [
     "reloaded.sharedlib.hooks"
   ],
   "PluginData": {
+    "GameBanana": {
+      "ItemType": "Mod",
+      "ItemId": 745084
+    },
     "GitHubDependencies": {
       "IdToConfigMap": {
         "reloaded.sharedlib.hooks": {
@@ -37,5 +53,5 @@
   "SupportedAppId": [
     "p3r.exe"
   ],
-  "ProjectUrl": ""
+  "ProjectUrl": "https://github.com/J1gno/P3R-MSI-RTSS-Overlay-Fix"
 }
